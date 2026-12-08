@@ -1,0 +1,207 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DeliveryCountry {
+  GB
+  IE
+}
+
+enum OrderCurrency {
+  GBP
+  EUR
+}
+
+enum ProductCategory {
+  furniture
+  electronics
+}
+
+enum OrderStatus {
+  awaiting_payment
+  paid
+  cancelled
+  refunded
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  expired
+  refunded
+}
+
+enum PaymentAttemptOutcome {
+  success
+  failure
+}
+
+enum RefundStatus {
+  completed
+}
+
+enum OutboxStatus {
+  pending
+  published
+  failed
+}
+
+model Customer {
+  id                    String           @id @default(cuid())
+  name                  String
+  email                 String           @unique
+  deliveryCountry       DeliveryCountry
+  orderCurrency         OrderCurrency
+  completedOrdersCount  Int              @default(0)
+  abandonedOrdersCount  Int              @default(0)
+  createdAt             DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime         @updatedAt @db.Timestamptz(3)
+  coupons               CustomerCoupon[]
+  orders                Order[]
+
+  @@map("customers")
+}
+
+model CustomerCoupon {
+  id                 String           @id @default(cuid())
+  customerId         String
+  code               String
+  expired            Boolean          @default(false)
+  discountPercentage Int
+  category           ProductCategory?
+  consumedAt         DateTime?        @db.Timestamptz(3)
+  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
+  customer           Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, code])
+  @@index([customerId])
+  @@map("customer_coupons")
+}
+
+model Product {
+  id                         String           @id @default(cuid())
+  name                       String
+  shortDescription           String
+  inStock                    Int
+  allowSellingWhenOutOfStock Boolean          @default(false)
+  category                   ProductCategory?
+  gbpMinor                   Int?
+  eurMinor                   Int?
+  createdAt                  DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime         @updatedAt @db.Timestamptz(3)
+
+  @@map("products")
+}
+
+model Order {
+  id                   String          @id @default(cuid())
+  customerId           String
+  customerEmail        String
+  customerName         String
+  deliveryCountry      DeliveryCountry
+  currency             OrderCurrency
+  status               OrderStatus     @default(awaiting_payment)
+  paymentStatus        PaymentStatus   @default(pending)
+  vatRateBps           Int
+  itemsNetMinor        Int
+  discountTotalMinor   Int
+  netAfterDiscountMinor Int
+  taxTotalMinor        Int
+  payableMinor         Int
+  couponCode           String?
+  couponPercent        Int?
+  couponId             String?
+  expiresAt            DateTime        @db.Timestamptz(3)
+  paidAt               DateTime?       @db.Timestamptz(3)
+  cancelledAt          DateTime?       @db.Timestamptz(3)
+  refundedAt           DateTime?       @db.Timestamptz(3)
+  createdAt            DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime        @updatedAt @db.Timestamptz(3)
+  customer             Customer        @relation(fields: [customerId], references: [id])
+  items                OrderItem[]
+  paymentAttempts      PaymentAttempt[]
+  refunds              Refund[]
+
+  @@index([paymentStatus, expiresAt])
+  @@index([createdAt])
+  @@index([customerEmail])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                   String           @id @default(cuid())
+  orderId              String
+  productId            String
+  productName          String
+  productCategory      ProductCategory?
+  quantity             Int
+  unitPriceMinor       Int
+  lineNetMinor         Int
+  lineDiscountMinor    Int
+  discountedNetMinor   Int
+  lineVatMinor         Int
+  lineGrossMinor       Int
+  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
+  order                Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model PaymentAttempt {
+  id        String                @id @default(cuid())
+  orderId   String
+  outcome   PaymentAttemptOutcome
+  createdAt DateTime              @default(now()) @db.Timestamptz(3)
+  order     Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("payment_attempts")
+}
+
+model Refund {
+  id          String       @id @default(cuid())
+  orderId     String       @unique
+  amountMinor Int
+  status      RefundStatus @default(completed)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("refunds")
+}
+
+model OutboxMessage {
+  id          String       @id @default(cuid())
+  type        String
+  payload     Json
+  dedupeKey   String       @unique
+  status      OutboxStatus @default(pending)
+  attempts    Int          @default(0)
+  lastError   String?
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  processedAt DateTime?    @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("outbox_messages")
+}
+
+model EmailDeliveryLog {
+  id        String   @id @default(cuid())
+  orderId   String
+  toEmail   String
+  subject   String
+  body      String
+  status    String
+  attempt   Int
+  error     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([orderId, status])
+  @@map("email_delivery_logs")
+}

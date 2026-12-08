@@ -1,0 +1,25 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+*.tsbuildinfo
+.turbo/
+.vite/
+
+# Internal audit notes (workspace only)
+AUDIT.md
+
+web/dist/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+web/playwright/.cache/
+
+api/dist/
+api/generated/
+api/coverage/
